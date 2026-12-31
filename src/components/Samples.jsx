@@ -71,13 +71,13 @@ const Samples = () => {
   }, [searchTerm, selectedCategory, samples])
 
   return (
-    <div className="w-full max-w-[96rem] pt-6 sm:px-4 lg:px-12">
+    <div className="w-full pt-6 sm:px-4 lg:w-auto lg:p-16 lg:max-w-full">
       <h2 className="text-2xl font-bold mt-8 mb-4">Templates</h2>
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center w-full">
+      <div className="mb-4 flex flex-col gap-3 sm:gap-6 sm:flex-row sm:items-center w-full">
         <input type="text" placeholder="Search by title, category, works best with..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="sm:max-w-64 p-2 w-full bg-gray-700 text-white rounded border border-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-        <div className="flex items-center min-w-0">
+        <div className="flex items-center min-w-0 lg:w-1/4">
           <label className="mr-2 text-white font-bold">Category:</label>
-          <select value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)} className="min-w-0 flex-1 p-2 bg-gray-700 text-white rounded border border-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <select value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)} className="min-w-0 max-lg:flex-1 p-2 bg-gray-700 text-white rounded border border-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500">
             {categories.map((c, i) => <option key={i} value={c}>{c}</option>)}
           </select>
         </div>
@@ -86,11 +86,11 @@ const Samples = () => {
       {error && <div className="text-red-500">Error loading samples: {error.message}</div>}
 
       {loading ? <p>Loading samples...</p> : (
-        <div className="samples-list grid grid-cols-1 min-[370px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-6 mb-8">
+        <div className="samples-list grid grid-cols-1 min-[370px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-6 lg:gap-8 mb-8">
           {filteredSamples.length > 0 ? filteredSamples.map((sample, index) => (
             <div key={index} className="sample-card min-w-0 break-words bg-gray-700 p-2 sm:p-4 rounded">
               <div className="preview mb-4">
-                <img src={sample.previewImage} alt={sample.title} className="h-32 w-full object-contain rounded mx-auto" />
+                <img src={sample.previewImage} alt={sample.title} className="max-h-32 max-w-full sm:max-w-[min(100%,8rem)] object-contain rounded mx-auto" />
               </div>
               <button onClick={() => openEditor(sample)} className="w-full block text-sm sm:text-base bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded text-center mb-2">{sample.title}</button>
               <div className="flex flex-wrap gap-1 mb-2">

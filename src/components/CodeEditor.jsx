@@ -302,7 +302,7 @@ const CodeEditor = () => {
         {editorSection}
         {!isFullscreen && (
           <div className="min-h-0 min-w-0 h-1/2 lg:h-full w-full lg:w-1/2 flex flex-col">
-            <div className="flex flex-wrap bg-gray-700 items-center justify-between px-2 max-lg:text-sm">
+            <div className="flex flex-wrap bg-gray-700 items-center justify-between px-2 lg:px-4 max-lg:text-sm">
               <div>          
                 <button
                     key="preview"
@@ -343,12 +343,6 @@ const CodeEditor = () => {
                 Some external assets were blocked or unavailable. Embed them in your document and reload the PDF.
               </p>
             )}
-            {activeRenderingTab === 'preview' && (
-              <p className="px-3 pt-2 text-xs text-gray-200">
-                Preview runs scripts and can load external content. Use trusted examples only.{' '}
-                <a className="underline" href="/privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
-              </p>
-            )}
             <div className="flex-1 min-h-0 p-2 lg:p-4">
               {activeRenderingTab === 'preview' && (
                 <iframe
@@ -377,7 +371,7 @@ const CodeEditor = () => {
                         <div className="flex flex-col items-center justify-center gap-3 h-full overflow-y-auto">
                             {backendUrl === '/api' && (
                               <p className="max-w-sm text-center text-sm text-gray-300">
-                                Generating a PDF sends your HTML, CSS and JavaScript to the server. Use sample data. Only approved external images, fonts and stylesheets can load.{' '}
+                                PDF generation uses server processing.{' '}
                                 <a className="underline" href="/privacy" target="_blank" rel="noopener noreferrer">How PDFs are processed</a>
                               </p>
                             )}

@@ -17,3 +17,15 @@ test('private notices require authentication and complete runtime secrets', asyn
     assert.match(await res.text(), path.includes('privacy') ? /<p>onetwothree<\/p>/ : /<p>operator<\/p>/)
   }
 })
+
+test('embedded notices allow the same-site dialog and keep legal cross-links in it', async () => {
+  const env = {PRINTCSS_PUBLIC:'1', VITE_IMPRINT_HTML:'<p>legal</p>',
+    VITE_PRIVACY_HTML_1:'<a href="/imprint#de">',VITE_PRIVACY_HTML_2:'Impressum',VITE_PRIVACY_HTML_3:'</a>'}
+  const embedded = await staging.fetch(new Request('https://printcss.live/privacy?dialog=1'),env)
+  assert.match(embedded.headers.get('content-security-policy'),/frame-ancestors 'self'/)
+  const html = await embedded.text()
+  assert.doesNotMatch(html,/<header>/)
+  assert.match(html,/imprint\?dialog=1#de/)
+  const direct = await staging.fetch(new Request('https://printcss.live/privacy'),env)
+  assert.match(direct.headers.get('content-security-policy'),/frame-ancestors 'none'/)
+})

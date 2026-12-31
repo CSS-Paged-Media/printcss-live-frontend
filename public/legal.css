@@ -38,3 +38,6 @@ article { scroll-margin-top: 10rem }
   address { break-inside: avoid }
   a { color: inherit }
 }
+
+body.embedded { background: white }
+.embedded main { padding-block: .5rem }

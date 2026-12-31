@@ -41,9 +41,14 @@ export default {
         return new Response('Legal pages are unavailable', {status:503, headers})
       const page = legalPages({VITE_IMPRINT_HTML:env.VITE_IMPRINT_HTML,
         VITE_PRIVACY_HTML:parts.join('')}).get('/' + legal[1])
-      return new Response(request.method === 'HEAD' ? null : page, {
+      const embedded = url.searchParams.get('dialog') === '1'
+      const html = embedded ? page
+        .replace('<body>', '<body class="embedded">')
+        .replace(/<header>[\s\S]*?<\/header>/, '')
+        .replace(/href="\/(imprint|privacy)(?=#|")/g, 'href="/$1?dialog=1') : page
+      return new Response(request.method === 'HEAD' ? null : html, {
         headers:{...headers, 'Content-Type':'text/html; charset=utf-8',
-          'Content-Security-Policy':"default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}
+          'Content-Security-Policy':"default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors " + (embedded ? "'self'" : "'none'")}
       })
     }
     const clean = new Request(request)

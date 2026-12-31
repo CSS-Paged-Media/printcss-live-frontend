@@ -1,6 +1,6 @@
 import { legalPages } from '../src/legal-pages.mjs'
 
-// Restrict every request, including the SPA fallback and every static asset.
+// On private hosts restrict every request, including the SPA fallback and every static asset.
 // Only a digest of a high-entropy staging login is stored in the Worker.
 export async function digest(header) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(header))
@@ -10,20 +10,27 @@ export async function digest(header) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
-    const headers = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow',
+    const isPublic = env.PRINTCSS_PUBLIC === '1' && url.hostname === 'printcss.live'
+    const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'SAMEORIGIN' }
-    if (url.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(url.hostname))
-      return Response.redirect('https://staging.printcss.live/', 308)
-    if (!/^[a-f0-9]{64}$/.test(env.STAGING_AUTH_SHA256 || ''))
-      return new Response('Staging is locked', {status:503, headers})
-    const authorization = request.headers.get('Authorization') || ''
-    const computed = await digest(authorization)
-    let diff = 0
-    for (let i = 0; i < 64; ++i) diff |= computed.charCodeAt(i) ^ env.STAGING_AUTH_SHA256.charCodeAt(i)
-    if (diff || !authorization.startsWith('Basic ')) {
-      return new Response('Private staging', {status:401, headers: {
-        ...headers, 'WWW-Authenticate': 'Basic realm="PrintCSS staging", charset="UTF-8"'
-      }})
+    if (isPublic) {
+      if (url.protocol !== 'https:') return Response.redirect('https://printcss.live' + url.pathname + url.search, 308)
+      headers['X-PrintCSS-Site'] = 'production'
+    } else {
+      headers['X-Robots-Tag'] = 'noindex, nofollow'
+      if (url.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(url.hostname))
+        return Response.redirect('https://staging.printcss.live/', 308)
+      if (!/^[a-f0-9]{64}$/.test(env.STAGING_AUTH_SHA256 || ''))
+        return new Response('Staging is locked', {status:503, headers})
+      const authorization = request.headers.get('Authorization') || ''
+      const computed = await digest(authorization)
+      let diff = 0
+      for (let i = 0; i < 64; ++i) diff |= computed.charCodeAt(i) ^ env.STAGING_AUTH_SHA256.charCodeAt(i)
+      if (diff || !authorization.startsWith('Basic ')) {
+        return new Response('Private staging', {status:401, headers: {
+          ...headers, 'WWW-Authenticate': 'Basic realm="PrintCSS staging", charset="UTF-8"'
+        }})
+      }
     }
     const legal = /^\/(privacy|imprint)(?:\.html|\/)?$/.exec(url.pathname)
     if (legal) {
@@ -44,6 +51,10 @@ export default {
     const result = url.pathname.startsWith('/api/')
       ? await api.fetch(clean, env) : await env.ASSETS.fetch(clean)
     const response = new Response(result.body, result)
+    if (isPublic && result.status === 200 && /^\/assets\/[^/]+-[\w-]{8,}\.(js|css|woff2?)$/.test(url.pathname)
+        && !result.headers.get('content-type')?.includes('text/html')) {
+      headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+    }
     for (const [key, value] of Object.entries(headers)) response.headers.set(key, value)
     return response
   }

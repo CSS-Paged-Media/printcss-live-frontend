@@ -45,7 +45,7 @@ export function legalPlugin() {
     name: 'printcss-legal-pages',
     configResolved(config) {
       // Preview serves the already built assets.
-      if (config.command === 'build' && config.mode !== 'staging') pages = legalPages(config.env)
+      if (config.command === 'build' && !['staging', 'cloudflare'].includes(config.mode)) pages = legalPages(config.env)
     },
     configureServer(server) {
       server.middlewares.use((request, response, next) => {

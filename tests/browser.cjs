@@ -2,7 +2,10 @@
 const assert = require('node:assert/strict')
 const { chromium, webkit } = require('playwright-core')
 const file = process.env.PRINTCSS_STAGING_LOGIN
-const host = file ? 'https://staging.printcss.live' : 'http://127.0.0.1:8793'
+// Opt in explicitly to testing the public host. Never send local or staging credentials there.
+const live = process.env.PRINTCSS_TEST_PRODUCTION === '1'
+assert.ok(!(live && file), 'Choose one test environment')
+const host = live ? 'https://printcss.live' : file ? 'https://staging.printcss.live' : 'http://127.0.0.1:8793'
 const password = file ? require('node:fs').readFileSync(file, 'utf8').trim().split('Password: ')[1] : 'local-only'
 assert.ok(password)
 const safari = process.argv[2] === 'webkit'
@@ -10,7 +13,7 @@ const safari = process.argv[2] === 'webkit'
 async function verify() {
   const browser = await (safari ? webkit.launch() : chromium.launch({channel: 'chrome'}))
   try {
-    const page = await browser.newPage({httpCredentials: {username:'printcss', password, origin:host}, viewport: {width: 1366, height: 900}})
+    const page = await browser.newPage({httpCredentials: live ? undefined : {username:'printcss', password, origin:host}, viewport: {width: 1366, height: 900}})
     page.setDefaultTimeout(50000)
     const api = [], errors = []
     page.on('response', r => { if(r.status()>=400) console.warn(new URL(r.url()).pathname,r.status()) })
@@ -31,7 +34,7 @@ async function verify() {
       }
       if (url.pathname.startsWith('/api/')) api.push(url.pathname)
       // WebKit's headless client does not handle the interactive Basic challenge.
-      if (safari) return route.continue({headers: {...route.request().headers(),
+      if (!live && safari) return route.continue({headers: {...route.request().headers(),
         authorization: 'Basic ' + Buffer.from('printcss:' + password).toString('base64')}})
       return route.continue()
     })

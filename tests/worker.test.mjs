@@ -47,3 +47,26 @@ test('staging protects all paths and strips credentials from asset requests', as
   assert.equal(await res.text(),'ok')
   assert.match(res.headers.get('cache-control'), /no-store/)
 })
+
+test('only the configured production apex is public and indexable', async () => {
+  const env = { PRINTCSS_PUBLIC: '1', ASSETS: {fetch(req) {
+    assert.equal(req.headers.has('authorization'), false)
+    assert.equal(req.headers.has('cookie'), false)
+    return new Response('ok')
+  }} }
+  for (const host of ['staging.printcss.live', 'preview.workers.dev', 'foo.printcss.live']) {
+    assert.equal((await staging.fetch(new Request('https://' + host + '/editor'), env)).status, 503)
+  }
+  const req = new Request('https://printcss.live/editor', {headers:{Authorization:'Basic invalid', Cookie:'test'}})
+  assert.equal((await staging.fetch(req, {})).status, 503)
+  const res = await staging.fetch(req, env)
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.has('x-robots-tag'), false)
+  assert.match(res.headers.get('cache-control'), /no-store/)
+  const redirect = await staging.fetch(new Request('http://printcss.live/editor?a=1'), env)
+  assert.equal(redirect.headers.get('location'), 'https://printcss.live/editor?a=1')
+  const js = await staging.fetch(new Request('https://printcss.live/assets/index-abCd1234.js'), env)
+  assert.match(js.headers.get('cache-control'), /immutable/)
+  const post = new Request('https://printcss.live/api/generate_pdf',{method:'POST'})
+  assert.equal((await staging.fetch(post, env)).status, 403)
+})

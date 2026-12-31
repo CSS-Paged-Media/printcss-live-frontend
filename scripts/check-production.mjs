@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+const cfg = JSON.parse(fs.readFileSync('wrangler.jsonc'))
+assert.equal(cfg.name, 'printcss-editor')
+assert.equal(cfg.workers_dev, false)
+assert.equal(cfg.preview_urls, false)
+assert.equal(cfg.assets.run_worker_first, true)
+assert.deepEqual(cfg.routes, [{pattern:'printcss.live/*', zone_name:'printcss.live'}])
+assert.equal(cfg.services[0].service, 'printcss-render')
+assert.equal(process.env.WORKERS_CI_BRANCH, 'main', 'Only the Cloudflare main branch can auto-deploy')
+assert.equal(cfg.route, undefined)
+for (const name of ['privacy', 'imprint']) assert.equal(fs.existsSync('build/' + name + '.html'), false)
+assert.ok(fs.existsSync('build/index.html'))
+assert.equal(cfg.services.length, 1)
+assert.equal(cfg.services[0].binding, 'PDF')
+assert.equal(cfg.assets.directory, './build')
+assert.equal(cfg.ratelimits.find(limit => limit.name === 'RENDER_LIMIT')?.simple?.limit, 6)
+assert.equal(cfg.ratelimits.find(limit => limit.name === 'RENDER_LIMIT')?.simple?.period, 60)
+
+assert.equal(cfg.limits.cpu_ms, 250)
+assert.equal(cfg.vars.PRINTCSS_PUBLIC, '1')
+assert.equal(cfg.ratelimits[0].namespace_id, '7811406')

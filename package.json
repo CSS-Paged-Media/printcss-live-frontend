@@ -18,7 +18,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "build:staging": "node --test tests/*.test.mjs && vite build --mode staging",
-    "deploy:staging": "node scripts/check-staging.mjs && npx --yes wrangler@4.166.0 deploy"
+    "deploy:staging": "node scripts/check-staging.mjs && npx --yes wrangler@4.166.0 deploy --config wrangler.staging.jsonc",
+    "build:production": "node --test tests/*.test.mjs && vite build --mode cloudflare",
+    "deploy:production": "node scripts/check-production.mjs && npx --yes wrangler@4.166.0 deploy"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.17",

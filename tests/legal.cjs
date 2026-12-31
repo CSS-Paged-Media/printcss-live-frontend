@@ -2,7 +2,10 @@
 const assert = require('node:assert/strict')
 const { chromium, webkit } = require('playwright-core')
 const file = process.env.PRINTCSS_STAGING_LOGIN
-const host = file ? 'https://staging.printcss.live' : 'http://127.0.0.1:8793'
+// Opt in explicitly to testing the public host. Never send local or staging credentials there.
+const live = process.env.PRINTCSS_TEST_PRODUCTION === '1'
+assert.ok(!(live && file), 'Choose one test environment')
+const host = live ? 'https://printcss.live' : file ? 'https://staging.printcss.live' : 'http://127.0.0.1:8793'
 const password = file ? require('node:fs').readFileSync(file, 'utf8').trim().split('Password: ')[1] : 'local-only'
 assert.ok(password)
 const safari = process.argv[2] === 'webkit'
@@ -10,7 +13,7 @@ const safari = process.argv[2] === 'webkit'
 async function verify() {
   const browser = await (safari ? webkit.launch() : chromium.launch({channel:'chrome'}))
   try {
-    const context = await browser.newContext({httpCredentials: {username:'printcss',password,origin:host}})
+    const context = await browser.newContext({httpCredentials: live ? undefined : {username:'printcss',password,origin:host}})
     context.setDefaultTimeout(15000)
     const external = [], calls = []
     await context.route('**/*', route => {
@@ -44,7 +47,7 @@ async function verify() {
     for (const [path, title, german] of [['/privacy', 'Privacy Policy', 'Datenschutzerklärung'], ['/imprint','Imprint','Impressum']]) {
       const response = await page.goto(host + path)
       assert.equal(response.status(),200)
-      if (file) assert.match(response.headers()['cache-control'],/no-store/)
+      if (file || live) assert.match(response.headers()['cache-control'],/no-store/)
       assert.equal(await page.locator('script').count(),0)
       for (const [lang, heading] of [['en',title],['de',german]]) {
         await verifyBrand()

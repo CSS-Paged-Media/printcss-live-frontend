@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-const cfg = JSON.parse(fs.readFileSync('wrangler.jsonc'))
+const cfg = JSON.parse(fs.readFileSync('wrangler.staging.jsonc'))
 assert.equal(cfg.name, 'printcss-editor-staging')
 assert.equal(cfg.workers_dev, false)
 assert.equal(cfg.preview_urls, false)
@@ -18,3 +18,4 @@ assert.equal(cfg.ratelimits.find(limit => limit.name === 'RENDER_LIMIT')?.simple
 assert.equal(cfg.ratelimits.find(limit => limit.name === 'RENDER_LIMIT')?.simple?.period, 60)
 
 assert.equal(cfg.limits.cpu_ms, 250)
+assert.equal(cfg.vars?.PRINTCSS_PUBLIC, undefined)

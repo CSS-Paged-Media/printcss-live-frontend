@@ -53,7 +53,7 @@ async function verify() {
     await page.locator('button').filter({hasText: /^PDF$/}).click()
     await page.locator('select[aria-label="PDF renderer"] option').nth(7).waitFor({state:'attached'})
     assert.deepEqual(api, ['/api/supported_tools'])
-    await page.getByText('PDFs can use Google Fonts', {exact:false}).waitFor()
+    await page.getByRole('link', {name:'How PDFs are processed'}).waitFor()
     if (process.env.PREVIEW_ONLY === '1') {
       assert.deepEqual(errors, [])
       console.log('Passed catalog, filter, template selection, direct editor route, Paged.js preview and list of eight engines')

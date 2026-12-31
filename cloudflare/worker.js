@@ -1,3 +1,4 @@
+import { verifyPDF } from './verification.mjs'
 import { legalPages } from '../src/legal-pages.mjs'
 
 // On private hosts restrict every request, including the SPA fallback and every static asset.
@@ -63,6 +64,10 @@ export default {
 export const api = {
   async fetch(request, env) {
     const url = new URL(request.url)
+    if (url.pathname === '/api/pdf-verification' && request.method === 'GET' && url.hostname === 'printcss.live') {
+      if (!env.TURNSTILE_SITE_KEY || !env.TURNSTILE_SECRET) return new Response(null, {status:503})
+      return Response.json({sitekey:env.TURNSTILE_SITE_KEY})
+    }
     if (url.pathname === '/api/supported_tools' && request.method === 'GET') {
       return env.PDF.fetch('https://renderer/supported_tools')
     }
@@ -80,10 +85,23 @@ export const api = {
         status: 429, headers: { 'Retry-After': '60' }
       })
     }
-    return env.PDF.fetch('https://renderer/generate_pdf', {
+    if (url.hostname === 'printcss.live') {
+      const status = await verifyPDF(request, env)
+      if (status !== 200) return new Response(status === 403 ?
+        'Verification failed. Please try again.' : 'Verification unavailable. Please try again later.', {status})
+    }
+    const result = await env.PDF.fetch('https://renderer/generate_pdf', {
       method: 'POST',
       headers: { 'Content-Type': request.headers.get('Content-Type') || '' },
       body: request.body,
     })
+    if (result.status === 429 && result.headers.get('X-PrintCSS-Limit') === 'daily') {
+      const response = new Response(result.body, result)
+      // Use only the published operator contact, never the document or a visitor identifier.
+      const address = /href=["']mailto:([a-z0-9._+-]+@[a-z0-9.-]+)["']/i.exec(env.VITE_IMPRINT_HTML || '')?.[1]
+      if (address) response.headers.set('X-PrintCSS-Contact', address)
+      return response
+    }
+    return result
   }
 }

@@ -1,3 +1,5 @@
+import { getPDFToken } from '../pdf-verification.mjs'
+import DailyLimit from './DailyLimit'
 import { useState, useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import Editor from '@monaco-editor/react'
@@ -54,6 +56,17 @@ const CodeEditor = () => {
   
   const backendUrl = (import.meta.env.VITE_PRINTCSS_BACKEND_URL || '/api').replace(/\/$/, '');
   const rendering = useRef(false);
+  const challenge = useRef(null);
+  const verification = useRef(null);
+  const [verifying, setVerifying] = useState(false);
+  const [daily, setDaily] = useState(null);
+
+  useEffect(() => () => verification.current?.abort(), []);
+  useEffect(() => {
+    if (!daily) return;
+    const timer = setTimeout(() => setDaily(null), Math.max(0, daily.reset - Date.now()));
+    return () => clearTimeout(timer);
+  }, [daily]);
 
   useEffect(() => {
     if (activeRenderingTab !== 'pdf' || tools.length) return;
@@ -117,7 +130,7 @@ const CodeEditor = () => {
   };
 
   const generatePdf = async () => {
-    if (rendering.current) return;
+    if (rendering.current || daily) return;
     rendering.current = true;
     const inputHtml = `
       <!DOCTYPE html>
@@ -133,6 +146,13 @@ const CodeEditor = () => {
     `;
     
     try {
+      const headers = {};
+      if (window.location.hostname === 'printcss.live' && backendUrl === '/api') {
+        setVerifying(true);
+        verification.current = new AbortController();
+        headers['X-PrintCSS-Token'] = await getPDFToken(challenge.current, verification.current.signal);
+        setVerifying(false);
+      }
       setIsLoading(true);
       const formData = new FormData();
       const blob = new Blob([inputHtml], { type: 'text/html' });
@@ -142,6 +162,7 @@ const CodeEditor = () => {
       formData.append('tool', selectedTool);
 
       const response = await axios.post(`${backendUrl}/generate_pdf`, formData, {
+        headers,
         responseType: 'blob',
         timeout: 105000,
       });
@@ -155,6 +176,15 @@ const CodeEditor = () => {
       setIncomplete(response.headers['x-printcss-assets'] === 'incomplete');
       setPdfUrl(pdfUrl);
     } catch (error) {
+      if (verification.current?.signal.aborted) return;
+      const response = error.response;
+      if (response?.status === 429 && response.headers['x-printcss-limit'] === 'daily') {
+        const wait = Number(response.headers['retry-after']);
+        const reset = Date.now() + 1000 * (wait > 0 && wait <= 86400 ? wait : 60);
+        setDaily({reset, email: response.headers['x-printcss-contact']});
+        setIncomplete(false);
+        return;
+      }
       setShowErrorModal(true);
       setErrorDetails({
         status: error.response?.status || 'Unknown',
@@ -163,6 +193,8 @@ const CodeEditor = () => {
       });
       console.error('Error generating PDF:', error);
     } finally {
+      verification.current = null;
+      setVerifying(false);
       rendering.current = false;
       setIsLoading(false);
     }
@@ -288,7 +320,7 @@ const CodeEditor = () => {
                 </button>
                 {activeRenderingTab === 'pdf' && tools.length > 0 && (
                     <select
-                    disabled={isLoading}
+                    disabled={isLoading || verifying || !!daily}
                     aria-label="PDF renderer"
                     value={selectedTool}
                     onChange={(e) => setSelectedTool(e.target.value)}
@@ -302,7 +334,7 @@ const CodeEditor = () => {
                     </select>
                 )}
               </div>
-              <button className="reload p-1" disabled={isLoading} onClick={reload}>
+              <button className="reload p-1" disabled={isLoading || verifying || (activeRenderingTab === 'pdf' && !!daily)} onClick={reload}>
                 <i className="bi bi-arrow-clockwise"></i> Reload
               </button>
             </div>
@@ -328,7 +360,9 @@ const CodeEditor = () => {
               )}
               {activeRenderingTab === 'pdf' && (
                 <>
-                    {isLoading ? (
+                    {daily ? (
+                        <DailyLimit {...daily} onPreview={() => setActiveRenderingTab('preview')} />
+                    ) : isLoading ? (
                         <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-800/50">
                             <div className="animate-spin rounded-full h-32 w-32 border-t-2 border-b-2 border-white mb-4"></div>
                             <p className="text-white text-xl font-semibold">Rendering PDF...</p>
@@ -360,6 +394,13 @@ const CodeEditor = () => {
             </div>
           </div>
         )}
+      </div>
+      <div hidden={!verifying} className={verifying ? 'fixed inset-0 z-50 flex items-center justify-center bg-black/60' : 'hidden'}>
+        <div role="dialog" aria-modal="true" aria-label="Verify PDF request" className="bg-gray-800 w-full max-w-sm p-4 text-center rounded-lg">
+          <p role="status">Verifying PDF request…</p>
+          <div className="my-3" ref={challenge} />
+          <button type="button" className="underline" onClick={() => verification.current?.abort()}>Cancel</button>
+        </div>
       </div>
       <ErrorModal show={showErrorModal} handleClose={handleErrorModalClose} error={errorDetails} />
     </div>

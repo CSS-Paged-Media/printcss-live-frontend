@@ -21,6 +21,7 @@ async function verify() {
     page.on('pageerror', e => { console.warn(e.message.slice(0,120)); errors.push(e.message) })
     await page.route('**/*', route => {
       const url = new URL(route.request().url())
+      if (live && url.origin === 'https://challenges.cloudflare.com') return route.continue()
       if (url.origin !== host) {
         if (['https://fonts.googleapis.com','https://fonts.gstatic.com','https://images.unsplash.com',
           'https://css-paged-media.github.io'].includes(url.origin)) {

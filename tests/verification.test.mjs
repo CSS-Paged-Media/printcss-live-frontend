@@ -18,6 +18,9 @@ test('Turnstile fails closed before production PDF service access', async () => 
   const info=await editor.fetch(new Request(origin+'/api/pdf-verification'),env)
   assert.deepEqual(await info.json(),{sitekey:'public'})
   assert.equal(await verifyPDF(request('example'),env,async()=>{throw Error('offline')}),503)
+  for (const [reason,status] of [['invalid-input-response',403],['timeout-or-duplicate',403],['invalid-input-secret',503]]) {
+    assert.equal(await verifyPDF(request('example'),env,async()=>Response.json({'error-codes':[reason]},{status:400})),status)
+  }
   for(const result of [{...valid,success:false},{...valid,action:'other'},{...valid,hostname:'other.site'},{}]){
     assert.equal(await verifyPDF(request('example'),env,async()=>Response.json(result)),403)
   }
@@ -26,7 +29,7 @@ test('Turnstile fails closed before production PDF service access', async () => 
 test('verified requests keep document, contact and challenge data separate',async t=>{
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify')
-    assert.deepEqual(Object.fromEntries(options.body),{secret:'private',response:'example'})
+    assert.deepEqual(JSON.parse(options.body),{secret:'private',response:'example'})
     return Response.json(valid)
   })
   for (const limit of ['busy','daily']) {

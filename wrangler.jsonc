@@ -1,0 +1,19 @@
+{
+  "name": "printcss-editor-staging",
+  "main": "./cloudflare/worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "routes": [{ "pattern": "staging.printcss.live", "custom_domain": true }],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./build",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "services": [{ "binding": "PDF", "service": "printcss-render-staging" }],
+  "ratelimits": [
+    { "name": "RENDER_LIMIT", "namespace_id": "7811405", "simple": { "limit": 6, "period": 60 } }
+  ]
+}

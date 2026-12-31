@@ -1,8 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import Editor from '@monaco-editor/react'
+import '../monaco'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import axios from 'axios'
+// Load once with the editor. Opaque-origin preview frames cannot rely on the
+// parent page's credentials when loading protected staging assets.
+import previewCss from '../../public/assets/styles/interface.css?raw'
+import pagedScript from '../../public/assets/scripts/paged.polyfill.js?raw'
 
 const ErrorModal = ({ show, handleClose, error }) => {
     if (!show) return null;
@@ -39,6 +44,7 @@ const CodeEditor = () => {
   const [activeTab, setActiveTab] = useState('html');
   const [activeRenderingTab, setActiveRenderingTab] = useState('preview');
   const [isLoading, setIsLoading] = useState(false);
+  const [incomplete, setIncomplete] = useState(false);
   const [pdfUrl, setPdfUrl] = useState(null);
   const [tools, setTools] = useState([]);
   const [selectedTool, setSelectedTool] = useState('weasyprint');
@@ -46,30 +52,32 @@ const CodeEditor = () => {
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorDetails, setErrorDetails] = useState({ status: '', message: '', data: '' });
   
-  const backendUrl = import.meta.env.VITE_PRINTCSS_BACKEND_URL || '';
+  const backendUrl = (import.meta.env.VITE_PRINTCSS_BACKEND_URL || '/api').replace(/\/$/, '');
+  const rendering = useRef(false);
 
   useEffect(() => {
-    updatePreview();
-  }, [html, css, js, isFullscreen]);
+    if (activeRenderingTab !== 'pdf' || tools.length) return;
+    const controller = new AbortController();
+    axios.get(backendUrl + '/supported_tools', { signal: controller.signal })
+      .then(({ data }) => { if (Array.isArray(data)) setTools(data); })
+      .catch(() => { /* Keep the default renderer available while offline. */ });
+    return () => controller.abort();
+  }, [activeRenderingTab, backendUrl, tools.length]);
+
+  useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
+
+  useEffect(() => {
+    if (activeRenderingTab !== 'preview') return;
+    const timer = setTimeout(updatePreview, 120);
+    return () => clearTimeout(timer);
+  }, [html, css, js, isFullscreen, activeRenderingTab]);
 
   useEffect(() => {
     // Only reload when tool changes, not when switching tabs
     if (activeRenderingTab === 'pdf' && pdfUrl) {
       generatePdf();
-    } else if (activeRenderingTab === 'preview') {
-      updatePreview();
     }
   }, [selectedTool]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      updatePreview();
-    }, 100);
-
-    fetchSupportedTools();
-
-    return () => clearTimeout(timer);
-  }, []);
 
   const reload = () => {
     if (activeRenderingTab === 'pdf') {
@@ -80,83 +88,22 @@ const CodeEditor = () => {
   };
 
   const updatePreview = () => {
-    if (previewRef.current) {
-      const previewDocument = previewRef.current.contentDocument;
-      previewDocument.open();
-      previewDocument.write('');
-      previewDocument.close();
-  
-      setTimeout(() => {
-        let appCssHref = null;
-        let appCssText = '';
-
-        try {
-          const linkEl = document.querySelector('link[rel="stylesheet"][href$=".css"]');
-          if (linkEl && linkEl.href) {
-            appCssHref = linkEl.href;
-          } else {
-            // fallback: collect inline style contents
-            appCssText = Array.from(document.querySelectorAll('style')).map(s => s.textContent).join('\n');
-          }
-        } catch (e) {
-          // ignore and fallback to inline styles
-          appCssText = '';
-        }
-
-        previewDocument.open();
-        previewDocument.write(`
-          <!DOCTYPE html>
-          <html>
-            <head>
-              ${appCssHref ? `<link rel="stylesheet" href="${appCssHref}">` : `<style>${appCssText}</style>`}
-              <style>${css}</style>
-            </head>
-            <body>
-              ${html}
-              <script>${js}<'/'+'script>'}
-            </body>
-          </html>
-        `);
-        previewDocument.close();
-
-        // Still append the interface.css and paged polyfill for preview fidelity
-        var cssLink = document.createElement('link');
-        cssLink.href = '/assets/styles/interface.css'; 
-        cssLink.rel = 'stylesheet'; 
-        cssLink.type = 'text/css'; 
-        var jsLink = document.createElement('script');
-        jsLink.src = '/assets/scripts/paged.polyfill.js'; 
-
-        // avoid duplicating the same link
-        try {
-          if (!previewDocument.querySelector(`link[href="${cssLink.href}"]`)) {
-            previewDocument.head.appendChild(cssLink);
-          }
-        } catch (e) {
-          // ignore
-          previewDocument.head.appendChild(cssLink);
-        }
-
-        previewDocument.head.appendChild(jsLink);
-      }, 0);
-    }
-  };
-
-  const fetchSupportedTools = async () => {
-    if (!backendUrl) {
-      console.warn('No backend URL configured (VITE_PRINTCSS_BACKEND_URL). Skipping supported tools fetch.');
-      return;
-    }
-
-    try {
-      const response = await axios.get(`${backendUrl}/supported_tools`);
-      setTools(response.data);
-    } catch (error) {
-      console.error('Error fetching supported tools:', error);
-    }
+    if (!previewRef.current) return;
+    // Keep imported HTML and JavaScript separate from the editor and its API.
+    previewRef.current.srcdoc = `<!doctype html>
+      <html><head>
+        <style data-pagedjs-ignore>${previewCss}</style>
+        <style>${css}</style>
+      </head><body>
+        ${html}
+        <script>${js}</script>
+        <script>${pagedScript}</script>
+      </body></html>`;
   };
 
   const generatePdf = async () => {
+    if (rendering.current) return;
+    rendering.current = true;
     const inputHtml = `
       <!DOCTYPE html>
       <html>
@@ -181,25 +128,27 @@ const CodeEditor = () => {
 
       const response = await axios.post(`${backendUrl}/generate_pdf`, formData, {
         responseType: 'blob',
-        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 105000,
       });
 
-      if (response.status !== 200) {
+      if (response.status !== 200 || response.data.type !== 'application/pdf') {
         throw new Error(`Error: ${response.status} - ${response.statusText}`);
       }
 
       const pdfBlob = new Blob([response.data], { type: 'application/pdf' });
       const pdfUrl = URL.createObjectURL(pdfBlob);
+      setIncomplete(response.headers['x-printcss-assets'] === 'incomplete');
       setPdfUrl(pdfUrl);
     } catch (error) {
       setShowErrorModal(true);
       setErrorDetails({
         status: error.response?.status || 'Unknown',
         message: error.message,
-        data: error.response?.data ? await error.response.data.text() : '',
+        data: error.response?.data instanceof Blob ? (await error.response.data.text()).slice(0, 400) : '',
       });
       console.error('Error generating PDF:', error);
     } finally {
+      rendering.current = false;
       setIsLoading(false);
     }
   };
@@ -244,7 +193,7 @@ const CodeEditor = () => {
   };
 
   const renderEditor = (type, value, setValue) => (
-    <div className={`flex-1 ${activeTab !== type ? 'hidden' : ''}`}>
+    <div className={`flex-1 min-h-0 ${activeTab !== type ? 'hidden' : ''}`}>
       <Editor
         height="100%"
         defaultLanguage={type}
@@ -257,12 +206,12 @@ const CodeEditor = () => {
   );
 
   const editorSection = (
-    <div className={`flex flex-col ${isFullscreen ? 'fixed inset-0 z-50 bg-gray-800' : 'w-1/2'}`}>
-      <div className="flex bg-gray-700 items-center">
+    <div className={`flex flex-col ${isFullscreen ? 'fixed inset-0 z-50 bg-gray-800' : 'min-h-0 min-w-0 h-1/2 lg:h-full w-full lg:w-1/2'}`}>
+      <div className="flex flex-wrap bg-gray-700 items-center max-lg:text-sm">
         {['html', 'css', 'javascript'].map(tab => (
           <button
             key={tab}
-            className={`px-4 py-2 ${activeTab === tab ? 'bg-gray-600' : 'bg-gray-700'} text-white`}
+            className={`px-2 lg:px-4 py-2 ${activeTab === tab ? 'bg-gray-600' : 'bg-gray-700'} text-white`}
             onClick={() => setActiveTab(tab)}
           >
             {tab.toUpperCase()}
@@ -301,29 +250,31 @@ const CodeEditor = () => {
   );
 
   return (
-    <div className="flex flex-col h-screen bg-gray-800 text-white">
-      <div className="flex-1 flex">
+    <div className="flex flex-col h-[calc(100dvh-60px)] min-h-[540px] bg-gray-800 text-white">
+      <div className="flex-1 flex min-h-0 flex-col lg:flex-row">
         {editorSection}
         {!isFullscreen && (
-          <div className="w-1/2 flex flex-col">
-            <div className="flex bg-gray-700 items-center justify-between px-4">
+          <div className="min-h-0 min-w-0 h-1/2 lg:h-full w-full lg:w-1/2 flex flex-col">
+            <div className="flex flex-wrap bg-gray-700 items-center justify-between px-2 max-lg:text-sm">
               <div>          
                 <button
                     key="preview"
-                    className={`px-4 py-2 ${activeRenderingTab === 'preview' ? 'bg-gray-600' : 'bg-gray-700'} text-white`}
+                    className={`px-2 lg:px-4 py-2 ${activeRenderingTab === 'preview' ? 'bg-gray-600' : 'bg-gray-700'} text-white`}
                     onClick={() => setActiveRenderingTab('preview')}
                 >
                     Preview
                 </button>
                 <button
                     key="pdf"
-                    className={`px-4 py-2 ${activeRenderingTab === 'pdf' ? 'bg-gray-600' : 'bg-gray-700'} text-white`}
+                    className={`px-2 lg:px-4 py-2 ${activeRenderingTab === 'pdf' ? 'bg-gray-600' : 'bg-gray-700'} text-white`}
                     onClick={() => setActiveRenderingTab('pdf')}
                 >
                     PDF
                 </button>
                 {activeRenderingTab === 'pdf' && tools.length > 0 && (
                     <select
+                    disabled={isLoading}
+                    aria-label="PDF renderer"
                     value={selectedTool}
                     onChange={(e) => setSelectedTool(e.target.value)}
                     className="ml-2 p-1 bg-gray-600 text-white rounded"
@@ -336,13 +287,25 @@ const CodeEditor = () => {
                     </select>
                 )}
               </div>
-              <button className="reload p-1" onClick={reload}>
+              <button className="reload p-1" disabled={isLoading} onClick={reload}>
                 <i className="bi bi-arrow-clockwise"></i> Reload
               </button>
             </div>
-            <div className="flex-1 p-4">
+            {activeRenderingTab === 'pdf' && incomplete && !isLoading && (
+              <p role="status" className="bg-amber-100 px-4 py-2 text-sm text-amber-950">
+                Some external assets were blocked or unavailable. Embed them in your document and reload the PDF.
+              </p>
+            )}
+            {activeRenderingTab === 'preview' && (
+              <p className="px-3 pt-2 text-xs text-gray-200">
+                Preview runs scripts and can load external content. Use trusted examples only.{' '}
+                <a className="underline" href="/privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
+              </p>
+            )}
+            <div className="flex-1 min-h-0 p-2 lg:p-4">
               {activeRenderingTab === 'preview' && (
                 <iframe
+                  sandbox="allow-scripts"
                   ref={previewRef}
                   title="preview"
                   className="w-full h-full bg-white border-none"
@@ -362,8 +325,14 @@ const CodeEditor = () => {
                             className="w-full h-full bg-white border-none"
                         />
                     ) : (
-                        <div className="flex items-center justify-center h-full">
-                            <button 
+                        <div className="flex flex-col items-center justify-center gap-3 h-full overflow-y-auto">
+                            {backendUrl === '/api' && (
+                              <p className="max-w-sm text-center text-sm text-gray-300">
+                                Generating a PDF sends your HTML, CSS and JavaScript to the server. Use sample data. Only approved external images, fonts and stylesheets can load.{' '}
+                                <a className="underline" href="/privacy" target="_blank" rel="noopener noreferrer">How PDFs are processed</a>
+                              </p>
+                            )}
+                            <button
                                 onClick={generatePdf}
                                 className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg"
                             >

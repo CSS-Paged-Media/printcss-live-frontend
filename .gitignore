@@ -44,3 +44,15 @@ yarn-error.log*
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+.wrangler/
+.dev.vars*
+!.dev.vars.example
+
+# Operator-provided legal copy belongs outside this repository.
+.env.*
+!.env.sample
+/public/imprint.html
+/public/privacy.html
+VITE_IMPRINT_HTML.html
+VITE_PRIVACY_HTML.html

@@ -1,7 +1,10 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter as Router, Route, Routes } from 'react-router-dom'
 import Navbar from './components/Navbar'
 import Home from './components/Home'
-import CodeEditor from './components/CodeEditor'
+
+// Lazy-loaded so the bundled Monaco editor is only downloaded on /editor
+const CodeEditor = lazy(() => import('./components/CodeEditor'))
 
 function App() {
   return (
@@ -10,7 +13,7 @@ function App() {
         <Navbar />
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/editor" element={<CodeEditor />} />
+          <Route path="/editor" element={<Suspense fallback={null}><CodeEditor /></Suspense>} />
         </Routes>
       </div>
     </Router>

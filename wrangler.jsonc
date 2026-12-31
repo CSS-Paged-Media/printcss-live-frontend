@@ -7,7 +7,7 @@
   "observability": { "enabled": false },
   "limits": { "cpu_ms": 250 },
   "vars": { "PRINTCSS_PUBLIC": "1" },
-  "routes": [{ "pattern": "printcss.live/*", "zone_name": "printcss.live" }],
+  "routes": [{ "pattern": "printcss.live", "custom_domain": true }],
   "assets": {
     "binding": "ASSETS",
     "directory": "./build",

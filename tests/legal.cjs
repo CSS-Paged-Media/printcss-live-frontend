@@ -84,9 +84,13 @@ async function verify() {
       await modal.waitFor()
       const frame = page.frameLocator('dialog iframe')
       await frame.locator('#en h1').waitFor()
+      // Language visibility is controlled by the iframe stylesheet.
+      const iframe = await page.locator('dialog iframe').elementHandle()
+      await (await iframe.contentFrame()).waitForLoadState('load')
       assert.equal(await frame.locator('article:visible').count(),1)
       await frame.locator('#en .meta a').click()
       await frame.locator('#de h1').waitFor()
+      assert.equal(await frame.locator('article:visible').count(),1)
       await modal.getByRole('button',{name:'Close'}).click()
       await modal.waitFor({state:'hidden'})
       assert.equal(page.url(),current)

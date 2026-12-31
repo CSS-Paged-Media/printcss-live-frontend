@@ -11,3 +11,8 @@ assert.equal(process.env.WORKERS_CI_BRANCH, 'staging', 'Only the Cloudflare stag
 assert.equal(cfg.route, undefined)
 for (const name of ['privacy', 'imprint']) assert.equal(fs.existsSync('build/' + name + '.html'), false)
 assert.ok(fs.existsSync('build/index.html'))
+assert.equal(cfg.services.length, 1)
+assert.equal(cfg.services[0].binding, 'PDF')
+assert.equal(cfg.assets.directory, './build')
+assert.equal(cfg.ratelimits.find(limit => limit.name === 'RENDER_LIMIT')?.simple?.limit, 6)
+assert.equal(cfg.ratelimits.find(limit => limit.name === 'RENDER_LIMIT')?.simple?.period, 60)

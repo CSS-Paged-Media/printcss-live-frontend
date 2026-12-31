@@ -87,15 +87,30 @@ const CodeEditor = () => {
     }
   };
 
-  const updatePreview = () => {
+  const previewVersion = useRef(0);
+  const updatePreview = async () => {
+    const version = ++previewVersion.current;
     if (!previewRef.current) return;
+    let markup = html;
+    if (html.includes('catalogue/')) {
+      try {
+        const { embedPhotos } = await import('../cataloguePhotos.js');
+        markup = embedPhotos(html);
+      } catch {
+        if (version !== previewVersion.current) return;
+        setErrorDetails({ status: 'loading photos', message: 'Reload the page to retry the catalogue photos.' });
+        setShowErrorModal(true);
+        return;
+      }
+    }
+    if (!previewRef.current || version !== previewVersion.current) return;
     // Keep imported HTML and JavaScript separate from the editor and its API.
     previewRef.current.srcdoc = `<!doctype html>
       <html><head>
         <style data-pagedjs-ignore>${previewCss}</style>
         <style>${css}</style>
       </head><body>
-        ${html}
+        ${markup}
         <script>${js}</script>
         <script>${pagedScript}</script>
       </body></html>`;

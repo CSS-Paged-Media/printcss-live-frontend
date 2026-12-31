@@ -16,3 +16,5 @@ assert.equal(cfg.services[0].binding, 'PDF')
 assert.equal(cfg.assets.directory, './build')
 assert.equal(cfg.ratelimits.find(limit => limit.name === 'RENDER_LIMIT')?.simple?.limit, 6)
 assert.equal(cfg.ratelimits.find(limit => limit.name === 'RENDER_LIMIT')?.simple?.period, 60)
+
+assert.equal(cfg.limits.cpu_ms, 250)
